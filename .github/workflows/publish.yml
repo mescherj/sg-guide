@@ -1,0 +1,32 @@
+name: Lock and publish the page
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["sealed/page.bin", "sealed/request"]
+permissions:
+  contents: write
+  pages: write
+concurrency: publish
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lock the page
+        env:
+          STATICRYPT_PASSWORD: ${{ secrets.STATICRYPT_PASSWORD }}
+        run: node tools/lock.mjs publish
+      - name: Save
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A index.html sealed
+          git diff --cached --quiet || git commit -m "Update page"
+          git push
+      # Commits made by a workflow don't start a Pages build, so ask for one.
+      - name: Rebuild the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || echo "::warning::Pages build was not requested"
